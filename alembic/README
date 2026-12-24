@@ -1,1 +1,9 @@
-Generic single-database configuration.
+# Alembic migrations
+
+This directory contains the Alembic configuration and revision scripts for the PostgreSQL schema. From the repository root, apply the current schema with:
+
+~~~bash
+alembic upgrade head
+~~~
+
+See the root README for database configuration and local setup.
