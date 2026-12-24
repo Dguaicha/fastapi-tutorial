@@ -121,16 +121,9 @@ Schemas in `schemas.py` describe data that crosses the network boundary. Databas
 
 `EmailStr` adds email-format validation. `published: bool = True` supplies a default if the client omits that field.
 
-### A version note you should understand
+### Pydantic v2 and ORM responses
 
-Your installed Pydantic is version 2, while this course code uses the older Pydantic v1 configuration spelling:
-
-```python
-class Config:
-    orm_model = True
-```
-
-The durable concept is: *an output schema must be allowed to read attributes from an ORM object such as `models.Post`.* In Pydantic v2, that setting is `from_attributes = True` (usually written with `model_config = ConfigDict(from_attributes=True)`). If output serialization complains about receiving a SQLAlchemy object, this version mismatch is likely why. Do not mistake a framework spelling change for a change in the underlying architecture.
+The response schemas use `ConfigDict(from_attributes=True)` so Pydantic can serialize SQLAlchemy model attributes. This is the current Pydantic v2 configuration used in `app/schemas.py`.
 
 ## PostgreSQL + SQLAlchemy: persistent data without raw SQL everywhere
 
@@ -183,7 +176,7 @@ Never return, log, or put passwords in a JWT. `UserOut` and `response_model` pro
 
 ## Authentication with JWT: what happens, precisely
 
-Authentication answers **“who are you?”** Authorization answers **“are you allowed to do this?”** You have implemented basic authentication; all authenticated users can currently operate on all posts, so ownership authorization is a later step.
+Authentication answers **“who are you?”** Authorization answers **“are you allowed to do this?”** Every post route requires a valid token. Creating a post stores the current user as its owner, and update/delete routes reject changes from other users with `403 Forbidden`. The list and detail routes are readable by any authenticated user.
 
 ### 1. Login
 
@@ -231,7 +224,7 @@ POST /login -> verify password -> signed token
 GET /posts -> Bearer token -> verify signature/expiry -> user id -> database user -> endpoint
 ```
 
-Your token represents an authenticated identity, but it does not yet restrict a post to its creator. The natural next design is a `user_id` foreign key on `Post`, then checks such as “only the post owner may edit/delete it.”
+The token identifies `current_user`. `create_post` stores `current_user.id` in `owner_id`; update and delete compare the post owner with that id and return `403 Forbidden` on a mismatch. `get_posts` and `get_post` require authentication but do not limit reads to the post owner.
 
 ## A complete practice sequence in Postman
 
@@ -248,16 +241,14 @@ Your token represents an authenticated identity, but it does not yet restrict a 
 6. `POST /posts/` with JSON, then try the read/update/delete routes.
 7. Remove or alter the token once. Seeing the `401` happen makes the dependency chain real.
 
-## Things to notice in your current code
+## Current implementation notes
 
-These are not failures; they are useful checkpoints as the course progresses.
-
-- `main.py` still contains an older direct `psycopg2` connection loop and in-memory `my_posts` helper functions. Your active post routes use SQLAlchemy and PostgreSQL instead. Those earlier pieces are now learning history and are redundant at runtime.
-- Database credentials and the JWT secret are currently written in source code. Before sharing this project or deploying it, move them to environment variables / a `.env` file, keep that file out of Git, and rotate any secret that was ever committed or shared.
-- `get_current_user` returns a `User` or potentially `None` if the token references a deleted user. A later hardening step should reject that case with the same `401` credentials exception.
-- Post endpoints authenticate users but do not record an author. Therefore any valid user can update or delete any post by id. This is authentication without resource ownership authorization.
-- `user_id: int = Depends(...)` in `update_post` is only a misleading annotation: the dependency actually returns a `models.User`. Prefer a name/type such as `current_user` when you revisit it.
-- `PUT` is conventionally a full replacement. Your `PostCreate` schema makes all post fields available, which matches that learning-stage use case. A future `PATCH` endpoint normally uses a separate schema with optional fields.
+- Database settings and the JWT signing key are read from environment variables or a local `.env` file through Pydantic Settings. The root `.gitignore` excludes `.env`; `.env.example` contains placeholders.
+- `app/main.py` creates the FastAPI app and registers the routers. Feature endpoints live in `app/routers/`.
+- `create_post` records the authenticated user's id as the post owner. Update and delete routes enforce that ownership; list and detail reads are available to any authenticated user.
+- `get_current_user` can return `None` if a valid token refers to a user that has since been removed. Rejecting that case with `401 Unauthorized` is a useful hardening task.
+- Automated tests are not included yet. Add tests for authentication, ownership, and invalid inputs before relying on the service with real data.
+- `PUT` replaces the submitted post fields. A future `PATCH` endpoint would normally use a separate schema with optional fields.
 
 ## The vocabulary, in plain English
 
@@ -295,6 +286,6 @@ When you forget how a backend feature works, ask these questions in order:
 
 If you can trace those eight answers for one endpoint without looking, you understand it—not just its syntax.
 
-## Your next conceptual milestone
+## Next steps
 
-The next big idea is not “more FastAPI syntax.” It is **ownership**: connect a post to its creator and turn “a valid user” into “the valid user who owns this resource.” That will combine every layer you have already learned: a foreign key/model change, schema choice, JWT-derived current user, query filters, and `403` authorization decisions.
+The current code includes post ownership checks for updates and deletes. The next useful work is to add automated tests for those checks, reject tokens whose users no longer exist, and review input validation and deployment settings before using the API with real data.

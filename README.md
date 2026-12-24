@@ -36,4 +36,4 @@ The interactive API documentation is available at http://127.0.0.1:8000/docs.
 
 ## Security and scope
 
-This is a learning project, not a production service. Do not use real personal data. The current authorization model does not enforce post ownership, so any authenticated user can operate on posts. Keep **.env** out of version control; the committed example contains placeholders only. No automated test suite is included yet.
+This is a learning project, not a production service. Do not use real personal data. The app records a post owner and checks ownership for updates and deletes. Reads of the post list and individual posts are available to any authenticated user. Keep **.env** out of version control; the committed example contains placeholders only. No automated test suite is included yet.
